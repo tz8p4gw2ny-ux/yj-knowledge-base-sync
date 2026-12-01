@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+.env*
+.obsidian/
+data.json
+deployment.json
+brand.png

@@ -1,0 +1,416 @@
+.ek-dialog,
+.ek-brand {
+  --ek-red: #bd233b;
+  --ek-red-hover: #a51831;
+  --ek-heading: #67252e;
+  --ek-muted: var(--text-muted, #625862);
+  --ek-line: var(--background-modifier-border, #e5dbe0);
+  --ek-border: #e9ccd3;
+  --ek-tint: #fdf3f5;
+  --ek-panel: var(--background-primary, #fff);
+  --ek-control: var(--background-secondary, #f6f4f5);
+  --ek-focus: #bd233b;
+  --ek-size-title: clamp(20px, 5.4vw, 24px);
+  --ek-size-section: 16px;
+  --ek-size-text: 14px;
+  --ek-size-caption: 12px;
+}
+
+.theme-dark .ek-dialog,
+.theme-dark .ek-brand {
+  --ek-heading: #ffc2cd;
+  --ek-muted: var(--text-muted, #c5b6bd);
+  --ek-border: #75444f;
+  --ek-tint: #3a262e;
+  --ek-focus: #fa7590;
+}
+
+.ek-dialog {
+  border-top: 4px solid var(--ek-red);
+}
+
+.ek-dialog .modal-title {
+  margin-block: 0 13px;
+}
+
+.ek-heading {
+  display: grid;
+  box-sizing: border-box;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  padding-inline: 22px;
+  color: var(--ek-heading);
+  text-align: center;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ek-heading .ek-page-title {
+  font-size: var(--ek-size-title);
+  font-weight: 700;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+.ek-heading .ek-platform-name {
+  color: var(--ek-muted);
+  font-size: var(--ek-size-caption);
+  font-weight: 550;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.ek-heading .ek-logo {
+  display: block;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border: 1px solid var(--ek-border);
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.ek-auth-dialog .ek-heading .ek-logo {
+  width: 44px;
+  height: 44px;
+}
+
+.ek-auth-dialog .ek-heading {
+  gap: 10px;
+}
+
+.ek-auth-dialog .ek-heading .ek-page-title {
+  font-size: clamp(20px, 5.9vw, 27px);
+  line-height: 1.25;
+}
+
+.ek-brand .ek-screen,
+.ek-brand .ek-stack,
+.ek-brand .ek-login {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.ek-brand .ek-screen {
+  gap: 15px;
+}
+
+.ek-brand .ek-login,
+.ek-brand .ek-settings {
+  width: min(100%, 520px);
+  margin-inline: auto;
+}
+
+.ek-brand .ek-login {
+  max-width: 390px;
+  gap: 14px;
+}
+
+.ek-brand .ek-settings-heading {
+  margin: 0 0 2px;
+  font-size: clamp(16px, 5.25vw, 21px);
+}
+
+.ek-brand .ek-settings-heading .ek-heading {
+  padding-inline: 0;
+}
+
+.ek-brand .ek-settings-heading .ek-page-title {
+  font-size: clamp(17px, 4.9vw, 21px);
+}
+
+.ek-brand .ek-section-title,
+.ek-brand .ek-card-title,
+.ek-brand .ek-detail {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ek-brand .ek-section-title,
+.ek-brand .ek-card-title {
+  font-size: var(--ek-size-section);
+  font-weight: 650;
+}
+
+.ek-brand .ek-detail {
+  color: var(--ek-muted);
+  font-size: var(--ek-size-text);
+}
+
+.ek-brand .ek-card,
+.ek-brand .ek-detail-card,
+.ek-brand .ek-fold {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ek-line);
+  border-radius: 12px;
+  background: var(--ek-panel);
+}
+
+.ek-brand .ek-vault-card {
+  display: grid;
+  gap: 8px;
+}
+
+.ek-brand .ek-detail-card {
+  background: var(--ek-tint);
+  border-color: var(--ek-border);
+}
+
+.ek-brand .ek-detail-card :is(p, ul) {
+  margin-block: 5px 0;
+}
+
+.ek-brand .ek-fold summary {
+  color: var(--text-normal);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ek-brand .ek-fold[open] > summary {
+  margin-bottom: 10px;
+}
+
+.ek-brand .ek-fold > p {
+  margin-top: 8px;
+}
+
+.ek-brand .ek-fold-row {
+  min-width: 0;
+  padding-block: 8px;
+  border-top: 1px solid var(--ek-line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ek-brand .ek-grant-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.ek-brand .ek-badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ek-control);
+  color: var(--text-normal);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ek-brand .ek-badge:is([data-state="active"], [data-state="pending"]) {
+  border: 1px solid var(--ek-border);
+  background: var(--ek-tint);
+  color: var(--ek-heading);
+}
+
+.ek-brand .ek-action-grid,
+.ek-brand .ek-toolbar {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ek-brand .ek-single-action {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ek-brand .ek-toolbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.ek-brand .ek-toolbar > .ek-button:only-child {
+  grid-column: 2;
+}
+
+.ek-brand .ek-segments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid var(--ek-line);
+  border-radius: 10px;
+  background: var(--ek-control);
+}
+
+.ek-dialog .ek-brand .ek-button,
+.ek-brand .ek-settings .ek-button {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--ek-line);
+  border-radius: 9px;
+  background: var(--ek-panel);
+  color: var(--text-normal);
+  box-shadow: none;
+  font-size: var(--ek-size-text);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ek-dialog .ek-brand .ek-primary,
+.ek-brand .ek-settings .ek-primary {
+  border-color: var(--ek-red);
+  background: var(--ek-red);
+  color: #fff;
+}
+
+.ek-dialog .ek-brand .ek-primary:hover:not(:disabled),
+.ek-brand .ek-settings .ek-primary:hover:not(:disabled) {
+  border-color: var(--ek-red-hover);
+  background: var(--ek-red-hover);
+}
+
+.ek-dialog .ek-brand .ek-quiet,
+.ek-brand .ek-settings .ek-quiet {
+  border-color: transparent;
+  color: var(--ek-heading);
+}
+
+.ek-dialog .ek-brand .ek-segment {
+  min-height: 36px;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-normal);
+}
+
+.ek-dialog .ek-brand .ek-segment[aria-pressed="true"] {
+  border-color: var(--ek-border);
+  background: var(--ek-tint);
+  color: var(--ek-heading);
+}
+
+.ek-dialog .ek-brand .ek-button:disabled,
+.ek-brand .ek-settings .ek-button:disabled {
+  opacity: .55;
+}
+
+.ek-brand [hidden],
+.ek-brand :is(.ek-detail-card, .ek-status, .ek-detail, .ek-stack):empty {
+  display: none !important;
+}
+
+.ek-brand .ek-status {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--ek-control);
+  color: var(--ek-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ek-brand .ek-status[data-tone="error"] {
+  background: var(--ek-tint);
+  color: var(--ek-heading);
+}
+
+.ek-brand .ek-status[data-tone="ready"] {
+  background: var(--ek-tint);
+  color: var(--ek-heading);
+  font-weight: 600;
+}
+
+.ek-brand .ek-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--text-normal);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ek-dialog .ek-brand :is(.ek-field input, .ek-field select, .ek-source) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--ek-line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: var(--ek-panel);
+  color: var(--text-normal);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.ek-dialog .ek-brand .ek-login-submit {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+.ek-dialog .ek-brand .ek-source {
+  min-height: 140px;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.ek-brand .ek-http-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--ek-tint);
+  color: var(--ek-heading);
+  font-size: 13px;
+}
+
+.ek-brand :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ek-focus);
+  outline-offset: 2px;
+}
+
+.ek-brand .ek-settings .ek-retention-field {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.ek-brand .ek-settings .ek-retention-field select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 8px;
+  border: 1px solid var(--ek-line);
+  font-weight: 400;
+}
+
+@media (max-width: 560px) {
+  .ek-brand .ek-settings .ek-retention-field { grid-template-columns: minmax(0, 1fr); }
+}
