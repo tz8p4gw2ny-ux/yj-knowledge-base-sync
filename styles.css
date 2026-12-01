@@ -111,6 +111,11 @@
   gap: 14px;
 }
 
+.ek-brand .ek-settings .setting-item-heading {
+  border: 0;
+  padding: 0;
+}
+
 .ek-brand .ek-settings-heading {
   margin: 0 0 2px;
   font-size: clamp(16px, 5.25vw, 21px);
@@ -315,9 +320,9 @@
   opacity: .55;
 }
 
-.ek-brand [hidden],
+.ek-brand :is(.ek-button, .ek-http-note, input)[hidden],
 .ek-brand :is(.ek-detail-card, .ek-status, .ek-detail, .ek-stack):empty {
-  display: none !important;
+  display: none;
 }
 
 .ek-brand .ek-status {

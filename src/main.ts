@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Plugin, PluginSettingTab, requestUrl } from "obsidian";
+import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import { endpoint, LibraryService, ReaderError, type CatalogCursor, type Entry, type Library, type Transport } from "./service.ts";
 import { assertSelection, checkLayout, officialFolder, refreshShelf, retentionFrom, type Layout, type Retention, type Selection } from "./offline.ts";
 import { ObsidianShelf } from "./vault-files.ts";
@@ -522,9 +522,11 @@ class ReaderSettings extends PluginSettingTab {
     this.containerEl.empty();
     this.containerEl.addClass("ek-brand");
     const body = this.containerEl.createDiv({ cls: "ek-screen ek-settings" });
-    addBrandHeader(body.createEl("h2", { cls: "ek-settings-heading" }), this.reader.displayName, this.reader.brandLogo);
+    const header = new Setting(body).setName(this.reader.displayName).setHeading().setClass("ek-settings-heading");
+    header.nameEl.empty();
+    addBrandHeader(header.nameEl, this.reader.displayName, this.reader.brandLogo);
     const syncInfo = body.createEl("section", { cls: "ek-card ek-stack" });
-    syncInfo.createEl("h3", { text: "连接与同步", cls: "ek-section-title" });
+    new Setting(syncInfo).setName("连接与同步").setHeading().setClass("ek-section-title");
     const connected = syncInfo.createEl("p", { cls: "ek-detail" });
     const status = statusLine(syncInfo, this.reader.status);
     const updated = syncInfo.createEl("p", { cls: "ek-detail" });
@@ -532,7 +534,7 @@ class ReaderSettings extends PluginSettingTab {
     const sync = action(syncButtons, "立即同步", () => { void this.reader.sync(true); }, "primary");
     const libraries = action(syncButtons, "查看授权库", () => this.reader.openLibrary());
     const connection = body.createEl("section", { cls: "ek-card ek-stack" });
-    connection.createEl("h3", { text: "管理员连接配置", cls: "ek-section-title" });
+    new Setting(connection).setName("管理员连接配置").setHeading().setClass("ek-section-title");
     const connectionStatus = statusLine(connection);
     const profileInput = connection.createEl("input", { type: "file", attr: { accept: ".json,application/json", hidden: "" } });
     const importButton = action(connection, "导入连接配置", () => profileInput.click());
@@ -546,12 +548,12 @@ class ReaderSettings extends PluginSettingTab {
     };
     profileInput.addEventListener("change", () => { void importProfile(); });
     const accessInfo = body.createEl("section", { cls: "ek-card ek-stack" });
-    accessInfo.createEl("h3", { text: "查阅与授权", cls: "ek-section-title" });
+    new Setting(accessInfo).setName("查阅与授权").setHeading().setClass("ek-section-title");
     const accessButtons = accessInfo.createDiv({ cls: "ek-action-grid" });
     action(accessButtons, "查看分级授权", () => this.reader.openAuthorizations());
     const portalLink = externalLink(accessButtons, "打开网页工作台");
     const retention = body.createEl("section", { cls: "ek-card ek-stack" });
-    retention.createEl("h3", { text: "同步时如何处理旧文件", cls: "ek-section-title" });
+    new Setting(retention).setName("同步时如何处理旧文件").setHeading().setClass("ek-section-title");
     retention.createEl("p", {
       text: "设置仅适用于当前仓库。删除按 Obsidian 的删除偏好处理。覆盖改稿不会另存副本。",
       cls: "ek-detail",
@@ -582,7 +584,7 @@ class ReaderSettings extends PluginSettingTab {
       cls: "ek-detail",
     });
     const account = body.createEl("section", { cls: "ek-card ek-stack" });
-    account.createEl("h3", { text: "账号", cls: "ek-section-title" });
+    new Setting(account).setName("账号").setHeading().setClass("ek-section-title");
     const accountName = account.createEl("p", { cls: "ek-detail" });
     const signOut = async () => {
       logout.disabled = true;

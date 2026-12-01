@@ -1,7 +1,7 @@
 {
   "id": "enterprise-library-sync",
   "name": "YJ Knowledge base sync",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "minAppVersion": "1.11.4",
   "description": "Download approved documents from an authorized enterprise knowledge base for offline use.",
   "author": "mowangqiang",
