@@ -16,7 +16,7 @@ export function checkVaultConfigPath(path: string, configDir: string): void {
 export type LocalFiles = {
   read(path: string): Promise<ArrayBuffer | null>;
   exists(path: string): boolean;
-  write(path: string, content: ArrayBuffer): Promise<void>;
+  write(path: string, content: ArrayBuffer, createOnly?: boolean): Promise<void>;
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   makeFolder(path: string): Promise<boolean>;
@@ -32,12 +32,32 @@ export function retentionFrom(value: Partial<Retention> | null | undefined): Ret
 export type Layout = "shelf" | "source";
 export type Selection = { server: string; account: string; libraryId: number; name: string; layout?: Layout };
 
-export function assertSelection(previous: Selection | null, next: Selection, containsNotes: boolean): void {
+export function assertSelection(previous: Selection | null, next: Selection): void {
   if (previous && (previous.server !== next.server || previous.account !== next.account || previous.libraryId !== next.libraryId ||
       (previous.layout ?? "shelf") !== (next.layout ?? "shelf"))) {
-    throw new ReaderError("这座本地仓库已绑定账号、正式库和目录方式。切换时请另开一个空仓库。");
+    throw new ReaderError("当前仓库已绑定一个账号、正式库和同步目录方式。切换时请使用另一个本地仓库。");
   }
-  if (!previous && containsNotes) throw new ReaderError("请先创建空的试用仓库，再连接正式库。");
+}
+
+type DirectoryProbe = {
+  stat(path: string): Promise<{ type: "file" | "folder" } | null>;
+  list(path: string): Promise<{ files: string[]; folders: string[] }>;
+};
+
+export async function assertEmptyOfficialFolder(adapter: DirectoryProbe): Promise<void> {
+  const destination = await adapter.stat(officialFolder);
+  if (!destination) return;
+  if (destination.type === "file") {
+    throw new ReaderError("仓库根目录已有名为「正式资料」的文件。请重命名该文件后再连接。");
+  }
+  const { files, folders } = await adapter.list(officialFolder);
+  if (files.length || folders.length) {
+    throw new ReaderError("现有「正式资料」目录里已有内容。请先把该目录重命名留存，再连接。");
+  }
+}
+
+export function localFileConflict(path: string): ReaderError {
+  return new ReaderError(`「${path}」已有未由本插件同步的同名文件。请移到个人目录后重试。`);
 }
 
 export function checkLayout(current: Map<string, string | null>, layout: Layout): void {
@@ -152,19 +172,24 @@ export async function refreshShelf(
     const content = await files.read(target);
     const localHash = content ? await checksum(content) : null;
     if (localHash !== remoteHash) {
-      if (content && !index.has(path)) throw new ReaderError("正式资料目录里有未由本插件同步的同名文件。请把该文件移到个人目录后重试。");
+      const managed = index.has(path);
+      if (content && !managed) throw localFileConflict(target);
       const downloaded = await fetchFile(remoteHash);
       assertRunning();
       // A document can be open in the editor while its replacement downloads.
       const latest = await files.read(target);
-      if (latest && await checksum(latest) !== index.get(path)) {
-        if (retention.edited) {
-          await files.write(archivePath(path), latest);
-          result.savedEdits++;
-        } else result.discarded++;
+      const latestHash = latest ? await checksum(latest) : null;
+      if (latestHash !== remoteHash) {
+        if (latest && latestHash !== index.get(path)) {
+          if (!managed) throw localFileConflict(target);
+          if (retention.edited) {
+            await files.write(archivePath(path), latest);
+            result.savedEdits++;
+          } else result.discarded++;
+        }
+        await files.write(target, downloaded, !managed);
+        result.downloaded++;
       }
-      await files.write(target, downloaded);
-      result.downloaded++;
     }
     if (index.get(path) !== remoteHash) {
       index.set(path, remoteHash);

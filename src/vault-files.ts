@@ -1,5 +1,5 @@
 import { TFile, TFolder, normalizePath, type FileManager, type Vault } from "obsidian";
-import { checkVaultConfigPath, type LocalFiles } from "./offline.ts";
+import { checkVaultConfigPath, localFileConflict, type LocalFiles } from "./offline.ts";
 import { ReaderError } from "./service.ts";
 
 export class ObsidianShelf implements LocalFiles {
@@ -22,11 +22,13 @@ export class ObsidianShelf implements LocalFiles {
     return this.vault.readBinary(file);
   }
 
-  async write(path: string, data: ArrayBuffer): Promise<void> {
+  async write(path: string, data: ArrayBuffer, createOnly = false): Promise<void> {
     path = this.documentPath(path);
     const current = this.vault.getAbstractFileByPath(path);
-    if (current instanceof TFile) await this.vault.modifyBinary(current, data);
-    else if (!current) {
+    if (current instanceof TFile) {
+      if (createOnly) throw localFileConflict(path);
+      await this.vault.modifyBinary(current, data);
+    } else if (!current) {
       await this.parents(path);
       await this.vault.createBinary(path, data);
     } else throw new ReaderError("有同名文件夹占用了资料路径。");

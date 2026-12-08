@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.12
+
+- Make the server address field the standard sign-in entry and remove the configuration file import control.
+- Prefill previously saved server addresses, including addresses supplied by earlier local connection profiles.
+
+## 0.5.11
+
+- Add independent, opt-in sign-in choices to remember the account and remember the password in Obsidian SecretStorage.
+- Recover from an unfinished first connection when the old synchronization destination is still empty, and identify the original account when a vault binding remains in use.
+
+## 0.5.10
+
+- Allow first-time sync into an empty or new 正式资料 folder inside an unbound vault that already contains notes.
+- Identify a conflicting destination and keep the empty-vault requirement for root-layout synchronization.
+
 ## 0.5.9
 
 - Add visible dropdown arrows to the synchronization settings, directory layout, and department selectors. Keyboard and mobile selection continue to use native controls.

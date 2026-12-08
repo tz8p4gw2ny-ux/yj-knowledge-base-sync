@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertSelection, checkVaultConfigPath, refreshShelf, retentionFrom } from "../src/offline.ts";
+import { assertEmptyOfficialFolder, assertSelection, checkVaultConfigPath, refreshShelf, retentionFrom } from "../src/offline.ts";
 import { LibraryService, checksum, endpoint, uniquePath } from "../src/service.ts";
 import { approvedCitation, authorizationPage, officialPath, workbenchAddress } from "../src/workbench.ts";
 import { containsUserFiles } from "../src/mobile-guide.ts";
@@ -33,7 +33,7 @@ export class TrialFiles {
   }
 }
 
-test("blocks unsafe paths, accepts Unicode names, requires a clean destination", () => {
+test("blocks unsafe paths, accepts Unicode names and prevents changing a bound selection", () => {
   assert.throws(() => uniquePath("../another.md"));
   assert.throws(() => uniquePath("a/..\\another.md"));
   assert.throws(() => uniquePath(".obsidian/plugins/main.js"));
@@ -41,9 +41,42 @@ test("blocks unsafe paths, accepts Unicode names, requires a clean destination",
   assert.equal(uniquePath("施工/交底.md"), "施工/交底.md");
   assert.throws(() => endpoint("http://employee:password@server"));
   const trial = { server: "http://mock.test", account: "模拟技术部", libraryId: 7, name: "试点" };
-  assert.throws(() => assertSelection(null, trial, true), /空的试用仓库/);
-  assert.throws(() => assertSelection(trial, { ...trial, libraryId: 8 }, false), /已绑定/);
-  assert.doesNotThrow(() => assertSelection(trial, trial, true));
+  assert.doesNotThrow(() => assertSelection(null, trial));
+  assert.throws(() => assertSelection(trial, { ...trial, libraryId: 8 }), /已绑定/);
+  assert.doesNotThrow(() => assertSelection(trial, trial));
+});
+
+test("only an absent or empty official folder is allowed for an initial shelf", async () => {
+  const probe = (type, entries = { files: [], folders: [] }) => ({
+    async stat(path) {
+      assert.equal(path, "正式资料");
+      return type ? { type } : null;
+    },
+    async list(path) {
+      assert.equal(path, "正式资料");
+      assert.equal(type, "folder");
+      return entries;
+    },
+  });
+  await assertEmptyOfficialFolder(probe(null));
+  await assertEmptyOfficialFolder(probe("folder"));
+  await assert.rejects(assertEmptyOfficialFolder(probe("file")), /重命名该文件/);
+  await assert.rejects(assertEmptyOfficialFolder(probe("folder", { files: ["正式资料/个人.md"], folders: [] })), /目录重命名留存/);
+  await assert.rejects(assertEmptyOfficialFolder(probe("folder", { files: [], folders: ["正式资料/子目录"] })), /目录重命名留存/);
+});
+
+test("does not overwrite an unmanaged file that appears during the first download", async () => {
+  const fs = new TrialFiles();
+  const path = "交底.md";
+  const target = "正式资料/" + path;
+  const draft = bytes("个人笔记");
+  const approved = bytes("审核版");
+  await assert.rejects(refreshShelf(fs, [], new Map([[path, await checksum(approved)]]), async () => {
+    await fs.write(target, draft);
+    return approved;
+  }, async () => assert.fail("a conflicting file must not be registered as managed"),
+  () => false, "shelf", retentionFrom({ edited: false })), /同名文件/);
+  assert.deepEqual(fs.documents, new Map([[target, draft]]));
 });
 
 test("handles multi-page catalogs and verifies content matches its digest", async () => {
@@ -208,7 +241,7 @@ test("keeps original vault-root paths in a new source-layout vault", async () =>
     async () => assert.fail(), async () => {}, () => false, "source"), /请选择/);
   assert.deepEqual(fs.documents, content);
   const prior = { server: "http://localhost", account: "u", libraryId: 1, name: "总工办" };
-  assert.throws(() => assertSelection(prior, { ...prior, layout: "source" }, false), /已绑定/);
+  assert.throws(() => assertSelection(prior, { ...prior, layout: "source" }), /已绑定/);
 });
 
 test("links to the authenticated workbench and certifies only the current approved bytes", async () => {

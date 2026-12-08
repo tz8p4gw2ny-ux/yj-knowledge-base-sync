@@ -384,6 +384,25 @@
   resize: vertical;
 }
 
+.ek-brand .ek-remember-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.ek-brand .ek-remember-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ek-brand .ek-remember-options input {
+  margin: 0;
+}
+
 .ek-brand .ek-http-note {
   display: flex;
   align-items: flex-start;

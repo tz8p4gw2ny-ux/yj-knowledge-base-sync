@@ -1,16 +1,17 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import { endpoint, LibraryService, ReaderError, type CatalogCursor, type Entry, type Library, type Transport } from "./service.ts";
-import { assertSelection, checkLayout, officialFolder, refreshShelf, retentionFrom, type Layout, type Retention, type Selection } from "./offline.ts";
+import { assertEmptyOfficialFolder, assertSelection, checkLayout, officialFolder, refreshShelf, retentionFrom, type Layout, type Retention, type Selection } from "./offline.ts";
 import { ObsidianShelf } from "./vault-files.ts";
 import { containsUserFiles } from "./mobile-guide.ts";
 import { approvedCitation, officialPath, workbenchAddress } from "./workbench.ts";
 import { AuthorizationPanel } from "./authorization-panel.ts";
 import { action, addBrandHeader, brandDialog, externalLink, pngDataUrl, statusLine } from "./branding.ts";
 import { loginTarget, readDeployment, type Deployment } from "./deployment.ts";
-import { restoreSession, saveSessionSettings, type LegacySession, type Session } from "./session.ts";
+import { rememberedPassword, restoreSession, saveRememberedPassword, saveSessionSettings, type LegacySession, type LoginIdentity, type Session } from "./session.ts";
 
-type Preferences = { session: Session | null; selected: Selection | null; index: Entry[]; cursor: CatalogCursor | null; lastSuccess: number; openAtStart: boolean; retention: Retention; deployment: Deployment | null };
+type Preferences = { session: Session | null; selected: Selection | null; index: Entry[]; cursor: CatalogCursor | null; lastSuccess: number; openAtStart: boolean; retention: Retention; deployment: Deployment | null; rememberedAccount: LoginIdentity | null; rememberedPassword: LoginIdentity | null };
 type SyncCompletion = { message: string; location: string | null };
+type LoginOptions = { confirmHttp: boolean; rememberAccount: boolean; rememberPassword: boolean };
 
 const transport: Transport = async (url, options) => {
   const response = await requestUrl({ url, ...options, throw: false });
@@ -23,8 +24,13 @@ function issue(error: unknown): string {
   return error instanceof ReaderError ? error.message : "本机暂时无法保存资料或插件设置。请检查存储空间后重试。";
 }
 
+function serverKey(text: string): string | null {
+  try { return endpoint(text).href.replace(/\/$/, ""); }
+  catch { return null; }
+}
+
 export default class EnterpriseReader extends Plugin {
-  preferences: Preferences = { session: null, selected: null, index: [], cursor: null, lastSuccess: 0, openAtStart: false, retention: retentionFrom(undefined), deployment: null };
+  preferences: Preferences = { session: null, selected: null, index: [], cursor: null, lastSuccess: 0, openAtStart: false, retention: retentionFrom(undefined), deployment: null, rememberedAccount: null, rememberedPassword: null };
   get displayName(): string { return this.manifest.name; }
   status = "尚未连接知识库。";
   syncing = false;
@@ -149,19 +155,22 @@ export default class EnterpriseReader extends Plugin {
     this.preferences = next;
   }
 
-  async importConnection(file: File): Promise<void> {
-    if (file.size > 16_384) throw new ReaderError("连接配置文件过大，请找管理员核对文件。");
-    const deployment = readDeployment(await file.text());
-    await this.exclusive(async () => {
-      const bound = this.preferences.selected?.server ?? this.preferences.session?.server;
-      if (bound && bound !== deployment.server) {
-        throw new ReaderError("此仓库已连接其他服务器，请在独立新仓库导入该配置。");
-      }
-      await this.save({ ...this.preferences, deployment });
-      this.deployment = deployment;
-      this.deploymentError = false;
-      this.report("已更新连接配置。");
-    });
+  private async canReleaseBinding(selected: Selection): Promise<boolean> {
+    const { index, cursor, lastSuccess } = this.preferences;
+    if (index.length || cursor || lastSuccess) return false;
+    const { vault } = this.app;
+    if (selected.layout === "source") {
+      const root = await vault.adapter.list("");
+      return !root.folders.some((path) => path !== vault.configDir) &&
+        !await containsUserFiles(vault.getFiles(), (file) => vault.read(file));
+    }
+    try {
+      await assertEmptyOfficialFolder(vault.adapter);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ReaderError)) throw error;
+      return false;
+    }
   }
 
   async setRetention(kind: keyof Retention, retain: boolean): Promise<void> {
@@ -211,22 +220,34 @@ export default class EnterpriseReader extends Plugin {
     }
   }
 
-  async login(server: string, account: string, password: string, confirmHttp = false): Promise<Library[]> {
+  async login(server: string, account: string, password: string, options: LoginOptions): Promise<Library[]> {
     return this.exclusive(async () => {
       if (this.preferences.session) throw new ReaderError("请先退出当前账号。");
       const address = endpoint(server);
       server = address.href.replace(/\/$/, "");
-      const confirmedHttp = address.protocol === "http:" && confirmHttp;
+      const confirmedHttp = address.protocol === "http:" && options.confirmHttp;
       if (address.protocol === "http:" && !confirmedHttp) throw new ReaderError("请先确认 HTTP 连接提示。");
-      const selected = this.preferences.selected;
-      if (selected && (selected.server !== server || selected.account !== account)) {
-        throw new ReaderError("这座本地仓库已绑定原来的服务器和账号。试用其他账号时请另开空仓库。");
+      const previous = this.preferences.selected;
+      const sameServer = previous && serverKey(previous.server) === server;
+      const changingBinding = previous && (!sameServer || previous.account !== account);
+      const bindingError = () => new ReaderError(sameServer
+        ? `当前仓库仍绑定账号「${previous?.account}」。请用该账号登录，或用新的本地仓库登录其他账号。`
+        : "当前仓库仍绑定原服务器。请用原服务器登录，或在新的本地仓库连接此服务器。");
+      if (changingBinding && !await this.canReleaseBinding(previous)) {
+        throw bindingError();
       }
       const gateway = new LibraryService(server, transport);
       const token = await gateway.signIn(account, password, this.displayName);
       try {
         const libraries = await gateway.libraries();
-        await this.save({ ...this.preferences, openAtStart: false, session: { server, account, token, confirmedHttp } });
+        if (changingBinding && !await this.canReleaseBinding(previous)) throw bindingError();
+        const selected = previous && !changingBinding ? { ...previous, server } : null;
+        const identity = { server, account };
+        await saveRememberedPassword(this.app.secretStorage, options.rememberPassword ? { ...identity, password } : null, () => this.save({
+          ...this.preferences, selected, openAtStart: false, session: { ...identity, token, confirmedHttp },
+          rememberedAccount: options.rememberAccount ? identity : null,
+          rememberedPassword: options.rememberPassword ? identity : null,
+        }));
         this.report(selected ? "已登录，可以同步正式资料。" : "已登录，等待选择知识库并同步。");
         return libraries;
       } catch (error) {
@@ -256,16 +277,30 @@ export default class EnterpriseReader extends Plugin {
         const granted = await service.confirmLibrary(libraryId);
         selected = { server: session.server, account: session.account, libraryId, name: granted.name, layout };
         const previous = this.preferences.selected;
-        const hasUserFiles = !previous && await containsUserFiles(this.app.vault.getFiles(), (file) => this.app.vault.read(file));
-        assertSelection(previous, selected, hasUserFiles);
-        if (!this.preferences.selected && layout === "source") checkLayout((await service.catalog(libraryId)).entries, layout);
-        await this.save({ ...this.preferences, selected });
+        assertSelection(previous, selected);
+        if (!previous) {
+          const { vault } = this.app;
+          if (layout === "shelf") await assertEmptyOfficialFolder(vault.adapter);
+          else {
+            if (await containsUserFiles(vault.getFiles(), (file) => vault.read(file))) {
+              throw new ReaderError("「保留原库目录」会直接在仓库根目录同步。请改选「独立『正式资料』目录」，或使用空仓库。");
+            }
+            checkLayout((await service.catalog(libraryId)).entries, layout);
+          }
+        }
+        const next = { ...this.preferences, selected };
+        await this.save(previous ? next : { ...next, index: [], cursor: null, lastSuccess: 0 });
         this.paused = false;
       } catch (error) {
         await this.endExpiredSession(error);
         throw error;
       }
-      return this.pull(selected, session);
+      const result = await this.pull(selected, session);
+      if (!this.stopped && !result && await this.canReleaseBinding(selected)) {
+        await this.save({ ...this.preferences, selected: null });
+        this.report(this.status);
+      }
+      return result;
     });
   }
 
@@ -366,7 +401,7 @@ class ReaderPanel extends Modal {
     brandDialog(this, this.reader.displayName, this.reader.brandLogo, undefined, true);
     this.contentEl.empty();
     const form = this.contentEl.createEl("form", { cls: "ek-login" });
-    const selected = this.reader.preferences.selected;
+    const { selected, rememberedAccount: savedAccount, rememberedPassword: savedPassword } = this.reader.preferences;
     const target = loginTarget(this.reader.deployment, selected?.server);
     const field = (label: string, options: { type: string; autocomplete: string; value?: string; placeholder: string }) => {
       const row = form.createEl("label", { cls: "ek-field" });
@@ -378,31 +413,67 @@ class ReaderPanel extends Modal {
       input.value = options.value ?? "";
       return input;
     };
-    const address = target ? null : field("服务器地址", { type: "url", autocomplete: "url", placeholder: "填写管理员提供的地址" });
-    const employee = field("员工账号", { type: "text", autocomplete: "username", value: selected?.account, placeholder: "输入员工账号" });
+    const address = field("服务器地址", { type: "url", autocomplete: "url",
+      value: target?.server ?? savedAccount?.server ?? savedPassword?.server,
+      placeholder: "填写管理员提供的服务器地址" });
+    const initialServer = serverKey(address.value);
+    let currentServer = initialServer;
+    const rememberAccountHere = !!savedAccount && savedAccount.server === initialServer;
+    const employee = field("员工账号", { type: "text", autocomplete: "username",
+      value: rememberAccountHere ? savedAccount.account : "", placeholder: "输入员工账号" });
     const secret = field("密码", { type: "password", autocomplete: "current-password", placeholder: "输入密码" });
+    const options = form.createDiv({ cls: "ek-remember-options" });
+    const checkbox = (label: string, checked: boolean) => {
+      const row = options.createEl("label");
+      const control = row.createEl("input", { type: "checkbox" });
+      control.checked = checked;
+      row.createSpan({ text: label });
+      return control;
+    };
+    const rememberAccount = checkbox("记住账号", rememberAccountHere);
+    const rememberSecret = checkbox("记住密码", !!savedPassword && savedPassword.server === initialServer);
+    let filledPassword = "";
+    const fillPassword = () => {
+      if (filledPassword && secret.value === filledPassword) secret.value = "";
+      filledPassword = "";
+      if (secret.value || !currentServer || !rememberSecret.checked) return;
+      filledPassword = rememberedPassword(savedPassword, currentServer, employee.value.trim(), this.app.secretStorage);
+      secret.value = filledPassword;
+    };
+    fillPassword();
     const warning = form.createEl("label", { cls: "ek-http-note" });
     const accept = warning.createEl("input", { type: "checkbox" });
     warning.createSpan({ text: "HTTP 会明文传输登录信息和资料。我已确认连接管理员提供的地址。" });
-    const serverText = () => target?.server ?? address?.value ?? "";
-    const revealWarning = () => { warning.hidden = !/^http:\/\//i.test(serverText().trim()); };
-    const feedback = form.createEl("p", { text: this.reader.deploymentError && !target ?
-      "连接配置有误，可重新导入，或手动填写管理员提供的地址。" : instruction, cls: "ek-status", attr: { role: "status", "data-tone": "error" } });
-    address?.addEventListener("input", () => { accept.checked = false; revealWarning(); feedback.setText(""); });
+    const revealWarning = () => { warning.hidden = !/^http:\/\//i.test(address.value.trim()); };
+    const feedback = form.createEl("p", { text: instruction || (this.reader.deploymentError && !initialServer ?
+      "旧的连接配置无法读取，请填写管理员提供的服务器地址。" : ""), cls: "ek-status", attr: { role: "status", "data-tone": "error" } });
+    address.addEventListener("input", () => {
+      const nextServer = serverKey(address.value);
+      if (nextServer !== currentServer) {
+        if (currentServer) secret.value = "";
+        currentServer = nextServer;
+        accept.checked = false;
+        fillPassword();
+      }
+      revealWarning();
+      feedback.setText("");
+    });
     accept.addEventListener("change", () => { if (accept.checked) feedback.setText(""); });
-    employee.addEventListener("input", () => feedback.setText(""));
+    employee.addEventListener("input", () => { fillPassword(); feedback.setText(""); });
     secret.addEventListener("input", () => feedback.setText(""));
     revealWarning();
     const submit = form.createEl("button", { text: "登录并选库", type: "submit", cls: "ek-button ek-primary ek-login-submit" });
     const submitLogin = async () => {
       if (submit.disabled) return;
       try {
-        const server = endpoint(serverText());
+        const server = endpoint(address.value);
         if (!employee.value.trim() || !secret.value) throw new ReaderError("请填写员工账号和密码。");
         submit.disabled = true;
         feedback.setText("");
         submit.setText("正在登录…");
-        const list = await this.reader.login(server.href.replace(/\/$/, ""), employee.value.trim(), secret.value, accept.checked);
+        const list = await this.reader.login(server.href.replace(/\/$/, ""), employee.value.trim(), secret.value, {
+          confirmHttp: accept.checked, rememberAccount: rememberAccount.checked, rememberPassword: rememberSecret.checked,
+        });
         secret.value = "";
         if (this.visible) this.showLibraries(list);
       } catch (error) {
@@ -456,7 +527,7 @@ class ReaderPanel extends Modal {
         layout = select.value === "source" ? "source" : "shelf";
         heading.setText(`同步目录 · ${layout === "source" ? "保留原库目录" : officialFolder}`);
       });
-      options.createEl("p", { cls: "ek-detail", text: "资料中有按库根目录填写的链接时，选「保留原库目录」。" });
+      options.createEl("p", { cls: "ek-detail", text: "独立目录允许保留其他本地笔记，首次连接时「正式资料」须为空或尚未创建。需要按库根目录同步时，可在空仓库选择「保留原库目录」。" });
     }
     for (const item of items) {
       const current = selected?.libraryId === item.id;
@@ -464,7 +535,7 @@ class ReaderPanel extends Modal {
       card.createEl("h4", { text: item.name, cls: "ek-card-title" });
       const label = current ? "立即同步" : "连接并同步";
       if (selected && !current) {
-        card.createEl("p", { text: "另建空仓库后可连接此库。", cls: "ek-detail" });
+        card.createEl("p", { text: "请用另一个未绑定的本地仓库连接此库。", cls: "ek-detail" });
         continue;
       }
       if (current) card.createEl("p", { text: "当前仓库", cls: "ek-detail" });
@@ -532,20 +603,6 @@ class ReaderSettings extends PluginSettingTab {
     const syncButtons = syncInfo.createDiv({ cls: "ek-action-grid" });
     const sync = action(syncButtons, "立即同步", () => { void this.reader.sync(true); }, "primary");
     const libraries = action(syncButtons, "查看授权库", () => this.reader.openLibrary());
-    const connection = body.createEl("section", { cls: "ek-card ek-stack" });
-    new Setting(connection).setName("管理员连接配置").setHeading().setClass("ek-section-title");
-    const connectionStatus = statusLine(connection);
-    const profileInput = connection.createEl("input", { type: "file", attr: { accept: ".json,application/json", hidden: "" } });
-    const importButton = action(connection, "导入连接配置", () => profileInput.click());
-    const importProfile = async () => {
-      const file = profileInput.files?.[0];
-      if (!file) return;
-      importButton.disabled = true;
-      try { await this.reader.importConnection(file); connectionStatus.setText("连接配置已导入。"); }
-      catch (error) { connectionStatus.setText(issue(error)); }
-      finally { profileInput.value = ""; importButton.disabled = false; }
-    };
-    profileInput.addEventListener("change", () => { void importProfile(); });
     const accessInfo = body.createEl("section", { cls: "ek-card ek-stack" });
     new Setting(accessInfo).setName("查阅与授权").setHeading().setClass("ek-section-title");
     const accessButtons = accessInfo.createDiv({ cls: "ek-action-grid" });
