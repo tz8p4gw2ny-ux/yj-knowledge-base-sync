@@ -416,6 +416,27 @@
   font-weight: 400;
 }
 
+.ek-brand .ek-field select.ek-select,
+.ek-dialog .ek-brand .ek-field select.ek-select,
+.ek-brand .ek-settings .ek-retention-field select.ek-select {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: right 16px center, right 11px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .ek-brand .ek-field select.ek-select,
+  .ek-dialog .ek-brand .ek-field select.ek-select,
+  .ek-brand .ek-settings .ek-retention-field select.ek-select {
+    appearance: auto;
+    background-image: none;
+  }
+}
 @media (max-width: 560px) {
   .ek-brand .ek-settings .ek-retention-field { grid-template-columns: minmax(0, 1fr); }
 }

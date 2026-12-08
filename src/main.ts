@@ -160,7 +160,7 @@ export default class EnterpriseReader extends Plugin {
       await this.save({ ...this.preferences, deployment });
       this.deployment = deployment;
       this.deploymentError = false;
-      this.report("已更新连接配置。下次打开登录界面即可使用。");
+      this.report("已更新连接配置。");
     });
   }
 
@@ -183,7 +183,7 @@ export default class EnterpriseReader extends Plugin {
   }
 
   get workbench(): string | null {
-    const server = this.preferences.session?.server ?? this.preferences.selected?.server;
+    const server = this.preferences.session?.server ?? this.preferences.selected?.server ?? this.deployment?.server;
     if (!server) return null;
     try { return workbenchAddress(server); }
     catch { return null; }
@@ -368,7 +368,6 @@ class ReaderPanel extends Modal {
     const form = this.contentEl.createEl("form", { cls: "ek-login" });
     const selected = this.reader.preferences.selected;
     const target = loginTarget(this.reader.deployment, selected?.server);
-    if (target) form.createEl("p", { cls: "ek-detail", text: `${target.name} · ${target.server}` });
     const field = (label: string, options: { type: string; autocomplete: string; value?: string; placeholder: string }) => {
       const row = form.createEl("label", { cls: "ek-field" });
       row.createSpan({ text: label });
@@ -449,7 +448,7 @@ class ReaderPanel extends Modal {
       const heading = options.createEl("summary", { text: `同步目录 · ${officialFolder}` });
       const label = options.createEl("label", { cls: "ek-field" });
       label.createSpan({ text: "本地目录方式" });
-      const select = label.createEl("select");
+      const select = label.createEl("select", { cls: "ek-select" });
       select.createEl("option", { text: `独立「${officialFolder}」目录`, attr: { value: "shelf" } });
       select.createEl("option", { text: "保留原库目录", attr: { value: "source" } });
       select.value = layout;
@@ -566,7 +565,7 @@ class ReaderSettings extends PluginSettingTab {
     for (const [kind, title, discard] of choices) {
       const field = retention.createEl("label", { cls: "ek-field ek-retention-field" });
       field.createSpan({ text: title });
-      const select = field.createEl("select");
+      const select = field.createEl("select", { cls: "ek-select" });
       select.createEl("option", { text: kind === "edited" ? "备份改稿到「本地保留」" : "移到「本地保留」", attr: { value: "keep" } });
       select.createEl("option", { text: discard, attr: { value: "discard" } });
       const readValue = () => this.reader.preferences.retention[kind] ? "keep" : "discard";

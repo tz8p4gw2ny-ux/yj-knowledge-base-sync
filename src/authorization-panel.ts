@@ -144,7 +144,7 @@ export class AuthorizationPanel extends Modal {
   private department(root: HTMLElement, libraries: Library[]): void {
     const field = root.createEl("label", { cls: "ek-field" });
     field.createSpan({ text: "管理的正式库" });
-    const select = field.createEl("select");
+    const select = field.createEl("select", { cls: "ek-select" });
     for (const vault of libraries) select.createEl("option", { text: vault.name, attr: { value: String(vault.id) } });
     const detail = root.createDiv({ cls: "ek-stack" });
     select.addEventListener("change", () => { void this.loadDepartment(detail, Number(select.value)); });
