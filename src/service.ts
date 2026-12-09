@@ -50,15 +50,24 @@ export function endpoint(text: string): URL {
   return address;
 }
 
-export function uniquePath(path: string): string {
-  // eslint-disable-next-line no-control-regex -- Reject control characters that are invalid in Windows file names.
-  const invalidCharacters = /[\\:<>|?*"\x00-\x1f]/;
-  if (path.length > 1024 || path.split("/").some((part) =>
-    !part || part.startsWith(".") || invalidCharacters.test(part) || /[ .]$/.test(part) ||
-    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))) {
-    throw new ReaderError("服务器中有无法安全保存的文件路径，请联系发布人员。");
+function validatePath(path: string, allowHidden: boolean): string {
+  const invalid = () => new ReaderError("资料路径不安全或不兼容，请联系发布人员检查目录和文件名。");
+  if (typeof path !== "string" || !path || path.length > 1024) throw invalid();
+  const normalized = path.normalize("NFC");
+  // eslint-disable-next-line no-control-regex -- Windows filenames cannot contain control characters.
+  const illegal = /[\\:<>|?*"\x00-\x1f\x7f\u00a0\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u;
+  for (const part of normalized.split("/")) {
+    if (!part || part.length > 255 || part === "." || part === ".." || (!allowHidden && part.startsWith(".")) ||
+        illegal.test(part) || /[ .]$/u.test(part) || /~[0-9]+(?:\.|$)/i.test(part) ||
+        /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part)) {
+      throw invalid();
+    }
   }
-  return path.normalize("NFC");
+  return normalized;
+}
+
+export function uniquePath(path: string): string {
+  return validatePath(path, false);
 }
 
 const digestPattern = /^[a-f0-9]{64}$/;
@@ -118,12 +127,21 @@ export class LibraryService {
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (post) headers["Content-Type"] = "application/json";
     let response: Reply;
+    const timers = typeof window === "undefined" ? { setTimeout, clearTimeout } : window;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new ReaderError("服务器响应超时，请检查网络后重试。");
     try {
-      response = await this.send(`${this.origin.replace(/\/+$/, "")}/api/v1${path}`, {
+      const request = this.send(`${this.origin.replace(/\/+$/, "")}/api/v1${path}`, {
         method: post ? "POST" : "GET", headers, body: post && JSON.stringify(post),
       });
-    } catch {
+      response = await Promise.race([request, new Promise<never>((_, reject) => {
+        timer = timers.setTimeout(() => reject(timedOut), 60_000);
+      })]);
+    } catch (error) {
+      if (error === timedOut) throw timedOut;
       throw new ReaderError("无法连接服务器。请检查地址、端口和 Wi-Fi 或蜂窝数据。");
+    } finally {
+      timers.clearTimeout(timer);
     }
     const status = response.status;
     if (status >= 200 && status < 300) return response;
@@ -222,6 +240,7 @@ export class LibraryService {
 
   private async readChanges(id: number, previous: CatalogCursor | null, index: Entry[]): Promise<Catalog | null> {
     const current = new Map(previous ? index.map(({ path, hash }) => [shelfPath(path), hash]) : []);
+    const spellingsInChanges = new Map<string, string>();
     let cursor = previous?.revision ?? 0;
     let checkpoint = previous?.accessKey;
     let page: Page;
@@ -242,13 +261,18 @@ export class LibraryService {
         cursor = change.rev;
         const folder = change.path.endsWith(folderSentinel);
         const source = folder ? change.path.slice(0, -folderSentinel.length) : change.path;
-        if (!source || source.split("/").some((part) => part.startsWith(".") && part !== "." && part !== "..")) continue;
-        const path = uniquePath(source) + (folder ? "/" : "");
+        const canonical = validatePath(source, true);
+        if (canonical.split("/").some((part) => part.startsWith("."))) continue;
+        const path = canonical + (folder ? "/" : "");
         if (change.deleted) {
           current.delete(path);
+          spellingsInChanges.delete(path);
           continue;
         }
         if (!folder && !digestPattern.test(change.hash)) throw new ReaderError("服务器文件缺少有效的内容校验值。");
+        const spelling = spellingsInChanges.get(path);
+        if (spelling !== undefined && spelling !== source) throw new ReaderError("正式资料中有 Unicode 同名路径，请管理员检查。");
+        spellingsInChanges.set(path, source);
         current.set(path, folder ? null : change.hash);
       }
       if (page.more && !page.changes.length) throw new ReaderError("目录读取未完成，请稍后刷新。");
@@ -260,7 +284,7 @@ export class LibraryService {
       for (let index = 0; index < components.length; index++) {
         relative += (index ? "/" : "") + components[index];
         const directory = index < components.length - 1 || path.endsWith("/");
-        const key = relative.toLowerCase();
+        const key = relative.toUpperCase();
         const match = spellings.get(key);
         if (match && (match.path !== relative || match.directory !== directory)) {
           throw new ReaderError("正式资料中有无法兼容的同名文件或文件夹，请管理员检查。");

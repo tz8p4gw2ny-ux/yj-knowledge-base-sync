@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import { endpoint, LibraryService, ReaderError, type CatalogCursor, type Entry, type Library, type Transport } from "./service.ts";
 import { assertEmptyOfficialFolder, assertSelection, checkLayout, officialFolder, refreshShelf, retentionFrom, type Layout, type Retention, type Selection } from "./offline.ts";
-import { ObsidianShelf } from "./vault-files.ts";
+import { localDirectory, ObsidianShelf } from "./vault-files.ts";
 import { containsUserFiles } from "./mobile-guide.ts";
 import { approvedCitation, officialPath, workbenchAddress } from "./workbench.ts";
 import { AuthorizationPanel } from "./authorization-panel.ts";
@@ -155,17 +155,22 @@ export default class EnterpriseReader extends Plugin {
     this.preferences = next;
   }
 
+  private async sourceIsEmpty(): Promise<boolean> {
+    const { vault } = this.app;
+    const root = await localDirectory(vault).list("");
+    if (root.folders.some((path) => path !== vault.configDir)) return false;
+    return !await containsUserFiles(root.files.map((path) => ({ path })), (file) => vault.adapter.read(file.path));
+  }
+
   private async canReleaseBinding(selected: Selection): Promise<boolean> {
     const { index, cursor, lastSuccess } = this.preferences;
     if (index.length || cursor || lastSuccess) return false;
     const { vault } = this.app;
     if (selected.layout === "source") {
-      const root = await vault.adapter.list("");
-      return !root.folders.some((path) => path !== vault.configDir) &&
-        !await containsUserFiles(vault.getFiles(), (file) => vault.read(file));
+      return this.sourceIsEmpty();
     }
     try {
-      await assertEmptyOfficialFolder(vault.adapter);
+      await assertEmptyOfficialFolder(localDirectory(vault));
       return true;
     } catch (error) {
       if (!(error instanceof ReaderError)) throw error;
@@ -280,9 +285,9 @@ export default class EnterpriseReader extends Plugin {
         assertSelection(previous, selected);
         if (!previous) {
           const { vault } = this.app;
-          if (layout === "shelf") await assertEmptyOfficialFolder(vault.adapter);
+          if (layout === "shelf") await assertEmptyOfficialFolder(localDirectory(vault));
           else {
-            if (await containsUserFiles(vault.getFiles(), (file) => vault.read(file))) {
+            if (!await this.sourceIsEmpty()) {
               throw new ReaderError("「保留原库目录」会直接在仓库根目录同步。请改选「独立『正式资料』目录」，或使用空仓库。");
             }
             checkLayout((await service.catalog(libraryId)).entries, layout);
@@ -440,6 +445,7 @@ class ReaderPanel extends Modal {
       filledPassword = rememberedPassword(savedPassword, currentServer, employee.value.trim(), this.app.secretStorage);
       secret.value = filledPassword;
     };
+    rememberSecret.addEventListener("change", fillPassword);
     fillPassword();
     const warning = form.createEl("label", { cls: "ek-http-note" });
     const accept = warning.createEl("input", { type: "checkbox" });

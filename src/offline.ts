@@ -6,16 +6,16 @@ const archiveFolder = "本地保留";
 const privateFolder = "个人工作稿";
 
 export function checkVaultConfigPath(path: string, configDir: string): void {
-  const target = path.normalize("NFC").toLowerCase();
-  const config = configDir.normalize("NFC").toLowerCase();
-  if (target === config || target.startsWith(config + "/")) {
+  const target = path.normalize("NFC").toUpperCase();
+  const config = configDir.normalize("NFC").toUpperCase();
+  if (target === config || target.startsWith(config + "/") || config.startsWith(target + "/")) {
     throw new ReaderError("正式资料路径与当前仓库的 Obsidian 配置目录冲突，请调整同步目录后重试。");
   }
 }
 
 export type LocalFiles = {
   read(path: string): Promise<ArrayBuffer | null>;
-  exists(path: string): boolean;
+  exists(path: string): Promise<boolean> | boolean;
   write(path: string, content: ArrayBuffer, createOnly?: boolean): Promise<void>;
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
@@ -56,15 +56,15 @@ export async function assertEmptyOfficialFolder(adapter: DirectoryProbe): Promis
   }
 }
 
-export function localFileConflict(path: string): ReaderError {
-  return new ReaderError(`「${path}」已有未由本插件同步的同名文件。请移到个人目录后重试。`);
+export function localFileConflict(): ReaderError {
+  return new ReaderError("目标位置已有未由本插件同步的同名文件。请移到个人目录后重试。");
 }
 
 export function checkLayout(current: Map<string, string | null>, layout: Layout): void {
   if (layout === "shelf") return;
   for (const path of current.keys()) {
     const first = path.split("/")[0];
-    if (first === archiveFolder || first === privateFolder || reservedGuidePaths.has(first)) {
+    if (first === archiveFolder || first === privateFolder || Array.from(reservedGuidePaths).some((name) => name.toLowerCase() === first.toLowerCase())) {
       throw new ReaderError(`源库已使用「${first}」，请选择「独立正式资料目录」以保留该文件夹。`);
     }
   }
@@ -86,20 +86,27 @@ export async function refreshShelf(
   retention = retentionFrom(undefined),
   incremental = false,
 ): Promise<{ downloaded: number; createdFolders: number; retired: number; savedEdits: number; discarded: number }> {
-  checkLayout(current, layout);
-  const localPath = (path: string) => layout === "source" ? path : `${officialFolder}/${path}`;
   const index = new Map(known.map(({ path, hash }) => [shelfPath(path), hash]));
+  for (const catalog of [index, current]) {
+    checkLayout(catalog, layout);
+    for (const [path, hash] of catalog) {
+      if (shelfPath(path) !== path || path.endsWith("/") !== (hash === null)) {
+        throw new ReaderError("资料索引的路径或类型异常，已停止同步。");
+      }
+    }
+  }
+  const localPath = (path: string) => layout === "source" ? path : `${officialFolder}/${path}`;
   const result = { downloaded: 0, createdFolders: 0, retired: 0, savedEdits: 0, discarded: 0 };
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const writeIndex = () => saveIndex(Array.from(index, ([path, hash]) => ({ path, hash })));
   const assertRunning = () => {
     if (stop()) throw new ReaderError("已停止本次同步。");
   };
-  const archivePath = (path: string) => {
+  const archivePath = async (path: string) => {
     let attempt = 0;
     for (;;) {
       const candidate = `${archiveFolder}/${stamp}${attempt ? "-" + attempt : ""}/${path}`;
-      if (!files.exists(candidate)) return candidate;
+      if (!await files.exists(candidate)) return candidate;
       attempt++;
     }
   };
@@ -128,7 +135,7 @@ export async function refreshShelf(
     assertRunning();
     const target = localPath(path);
     if (path.endsWith("/")) {
-      if (!currentParents.has(path) && await files.moveEmptyFolder(target.slice(0, -1), archivePath(path.slice(0, -1)))) result.retired++;
+      if (!currentParents.has(path) && await files.moveEmptyFolder(target.slice(0, -1), await archivePath(path.slice(0, -1)))) result.retired++;
     } else {
       const contents = await files.read(target);
       if (contents) {
@@ -145,7 +152,7 @@ export async function refreshShelf(
         }
         assertRunning();
         if (preserve) {
-          await files.move(target, archivePath(path));
+          await files.move(target, await archivePath(path));
           result.retired++;
         } else {
           await files.remove(target);
@@ -157,9 +164,8 @@ export async function refreshShelf(
     await writeIndex();
   }
 
-  for (const [candidate, remoteHash] of current) {
+  for (const [path, remoteHash] of current) {
     assertRunning();
-    const path = shelfPath(candidate);
     const target = localPath(path);
     if (remoteHash === null) {
       if (await files.makeFolder(target.slice(0, -1))) result.createdFolders++;
@@ -173,7 +179,7 @@ export async function refreshShelf(
     const localHash = content ? await checksum(content) : null;
     if (localHash !== remoteHash) {
       const managed = index.has(path);
-      if (content && !managed) throw localFileConflict(target);
+      if (content && !managed) throw localFileConflict();
       const downloaded = await fetchFile(remoteHash);
       assertRunning();
       // A document can be open in the editor while its replacement downloads.
@@ -181,9 +187,9 @@ export async function refreshShelf(
       const latestHash = latest ? await checksum(latest) : null;
       if (latestHash !== remoteHash) {
         if (latest && latestHash !== index.get(path)) {
-          if (!managed) throw localFileConflict(target);
+          if (!managed) throw localFileConflict();
           if (retention.edited) {
-            await files.write(archivePath(path), latest);
+            await files.write(await archivePath(path), latest, true);
             result.savedEdits++;
           } else result.discarded++;
         }

@@ -2,6 +2,10 @@
 
 Download approved documents from an authorized enterprise knowledge base for offline use in Obsidian. The plugin checks permissions on the connected server, downloads changed files, and can verify that a local document still matches the server's approved copy.
 
+## Current release
+
+Version **0.5.13** uses plugin ID `enterprise-library-sync` on desktop and mobile. Existing installations can update in place. For a managed installation, extract the distribution ZIP under the vault configuration directory's `plugins/` folder. The archive contains one `enterprise-library-sync/` directory. Keep existing local settings when updating.
+
 ## Requirements
 
 - Obsidian 1.11.4 or newer. The plugin supports desktop and mobile.
@@ -22,6 +26,8 @@ The interface currently uses Simplified Chinese. On supported servers, **查看�
 - Changes are checked using the server's revision and each document's SHA-256 digest. Only new or changed content is downloaded. The current permission scope is checked online before each sync.
 - Renamed, withdrawn, and locally edited files are retained by default in **本地保留** (Local copies). Settings for each case can be changed independently. Removing an old path follows Obsidian's deletion preference. Choosing to overwrite a local edit omits the backup.
 - A user who loses access can no longer fetch new copies. Files already downloaded for offline use remain on the device. Manage those copies using your organization's policy.
+- The client validates catalog paths before applying changes and protects the configured vault settings directory. Desktop sync also rejects filesystem links on managed paths. Chinese folder names, spaces within names, and nested document paths are supported.
+- A request that has not returned in 60 seconds releases the sync operation. After checking connectivity, retry with the same account. Files already downloaded are checked against their SHA-256 hashes.
 - Open an approved document and run **核验当前文件的正式出处** (Verify approved source) to check its path and fingerprint against the server. Copying the result is an explicit action.
 
 ## Account, network, and privacy

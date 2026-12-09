@@ -24,6 +24,8 @@ function fixture({ files = [], folders = [], index = [], lastSuccess = 0, select
   const module = { exports: {} };
   load(() => ({
     Plugin: class { constructor(app) { this.app = app; } },
+    normalizePath: (path) => path.normalize("NFC"),
+    Platform: { isDesktopApp: false },
     Modal: class {},
     PluginSettingTab: class {},
     requestUrl: async ({ url }) => {
